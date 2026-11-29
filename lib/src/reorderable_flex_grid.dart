@@ -478,7 +478,12 @@ class _ReorderableFlexGridState extends State<ReorderableFlexGrid>
     final item = key == null ? null : _itemForKey(key);
     if (item == null) return const SizedBox.shrink();
 
-    final overlayBox = overlayContext.findRenderObject() as RenderBox?;
+    // The overlay's own box, not overlayContext.findRenderObject(): that finds
+    // the first render object below the entry, which is the proxy itself, so
+    // positions would be taken relative to where the proxy was last frame and
+    // the proxy would jump between the pointer and the top-left corner.
+    final overlayBox =
+        Overlay.of(overlayContext).context.findRenderObject() as RenderBox?;
     final index = _order?.indexOf(key!) ?? 0;
     final decorator = widget.proxyDecorator ?? _defaultProxyDecorator;
 
