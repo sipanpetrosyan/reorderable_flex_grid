@@ -1,0 +1,28 @@
+name: reorderable_flex_grid
+description: >-
+  A Flutter grid whose tiles can have different widths and heights
+  (half, third, full row, ...) and can be reordered with drag and drop.
+version: 0.1.0
+# TODO: point these at the public repository before publishing.
+# homepage: https://github.com/<user>/reorderable_flex_grid
+# repository: https://github.com/<user>/reorderable_flex_grid
+# issue_tracker: https://github.com/<user>/reorderable_flex_grid/issues
+
+topics:
+  - grid
+  - reorderable
+  - drag-and-drop
+  - dashboard
+
+environment:
+  sdk: ^3.6.0
+  flutter: ">=3.27.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
