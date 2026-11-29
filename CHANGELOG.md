@@ -1,3 +1,8 @@
+## 0.2.1
+
+* Add a demo GIF to the README and the pub.dev screenshots.
+
+
 ## 0.2.0
 
 * The package now depends only on `package:flutter/widgets.dart`, not the
