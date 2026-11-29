@@ -8,7 +8,7 @@ issue_tracker: https://github.com/sipanpetrosyan/reorderable_flex_grid/issues
 
 screenshots:
   - description: Reordering tiles of different widths and heights with drag and drop.
-    path: ./doc/demo.gif
+    path: doc/demo.gif
 
 topics:
   - grid
