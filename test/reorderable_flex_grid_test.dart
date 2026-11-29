@@ -113,6 +113,34 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('dragged copy stays under the pointer on every frame', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _Harness(appBar: AppBar(title: const Text('Grid'))),
+    );
+
+    var pointer = tester.getCenter(find.text('A'));
+    final gesture = await tester.startGesture(pointer);
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+
+    // The copy in the overlay is painted last, so it is the last match. It
+    // was grabbed at its center, and scaling keeps the center in place.
+    for (var frame = 0; frame < 8; frame++) {
+      pointer += const Offset(10, 5);
+      await gesture.moveTo(pointer);
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(
+        tester.getCenter(find.text('A').last),
+        offsetMoreOrLessEquals(pointer),
+        reason: 'frame $frame',
+      );
+    }
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('drop target accounts for space above the grid', (tester) async {
     final calls = <(int, int)>[];
     await tester.pumpWidget(
