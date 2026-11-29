@@ -1,7 +1,7 @@
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
 import 'flex_grid_layout.dart';
 import 'reorderable_grid_item.dart';
@@ -126,6 +126,16 @@ class ReorderableFlexGrid extends StatefulWidget {
 
   /// Customizes the appearance of the dragged item. Defaults to a slight
   /// scale-up.
+  ///
+  /// The dragged item is shown in an [Overlay], with the themes and text style
+  /// from around the grid. The default decorator does not add a Material
+  /// widget, so if tiles use ink effects (such as `InkWell`) without a Material
+  /// of their own, wrap the proxy in one:
+  ///
+  /// ```dart
+  /// proxyDecorator: (child, index, animation) =>
+  ///     Material(type: MaterialType.transparency, child: child),
+  /// ```
   final ReorderableFlexGridProxyDecorator? proxyDecorator;
 
   /// How close to the top or bottom edge of the viewport the pointer has to be
@@ -149,6 +159,10 @@ class _ReorderableFlexGridState extends State<ReorderableFlexGrid>
   MultiDragGestureRecognizer? _recognizer;
   EdgeDraggingAutoScroller? _autoScroller;
   OverlayEntry? _proxyEntry;
+
+  /// Themes (text style, icon theme, app theme, ...) around the grid, so the
+  /// drag proxy in the overlay looks the same as the tile it was lifted from.
+  CapturedThemes? _capturedThemes;
 
   /// Width of the content area, recorded during the last layout.
   double _contentWidth = 0;
@@ -348,8 +362,11 @@ class _ReorderableFlexGridState extends State<ReorderableFlexGrid>
       onScrollViewScrolled: _updateTarget,
       velocityScalar: widget.autoScrollVelocityScalar,
     );
+    final overlay = Overlay.of(context, debugRequiredFor: widget);
+    _capturedThemes =
+        InheritedTheme.capture(from: context, to: overlay.context);
     _proxyEntry = OverlayEntry(builder: _buildProxy);
-    Overlay.of(context, debugRequiredFor: widget).insert(_proxyEntry!);
+    overlay.insert(_proxyEntry!);
     _proxyController.forward(from: 0);
 
     widget.onReorderStart?.call(index);
@@ -489,7 +506,10 @@ class _ReorderableFlexGridState extends State<ReorderableFlexGrid>
 
     return AnimatedBuilder(
       animation: _proxyController,
-      child: decorator(item, index, _proxyController.view),
+      child: _capturedThemes?.wrap(
+            decorator(item, index, _proxyController.view),
+          ) ??
+          decorator(item, index, _proxyController.view),
       builder: (context, child) {
         Offset global;
         if (_dropping) {
@@ -519,7 +539,7 @@ class _ReorderableFlexGridState extends State<ReorderableFlexGrid>
   ) {
     return AnimatedBuilder(
       animation: animation,
-      child: Material(type: MaterialType.transparency, child: child),
+      child: child,
       builder: (context, child) {
         final t = Curves.easeOut.transform(animation.value);
         return Transform.scale(scale: lerpDouble(1, 1.05, t)!, child: child);
