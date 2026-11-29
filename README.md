@@ -108,6 +108,11 @@ ReorderableFlexGrid(
 )
 ```
 
+The dragged tile is drawn in an overlay. If your tiles use `InkWell` or other
+ink effects without their own `Material` (or `Card`), give the proxy one, as
+in the example above, or with
+`Material(type: MaterialType.transparency, child: child)`.
+
 ## Notes
 
 - Every tile is built up front, so the grid suits a moderate number of tiles
