@@ -1,3 +1,8 @@
+## 1.0.0
+
+* Add a automated publishing using GitHub actions. 
+
+
 ## 0.2.1
 
 * Add a demo GIF to the README and the pub.dev screenshots.
