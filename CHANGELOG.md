@@ -1,3 +1,7 @@
+## 1.0.1
+
+* Fix the version number in the README's installation snippet.
+
 ## 1.0.0
 
 * First stable release. The API is now considered stable. 
