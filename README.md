@@ -19,7 +19,7 @@ settings pages where some tiles span the whole row and others share it.
 
 ```yaml
 dependencies:
-  reorderable_flex_grid: ^0.2.1
+  reorderable_flex_grid: ^1.0.1
 ```
 
 ## Usage
