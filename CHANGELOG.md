@@ -1,6 +1,6 @@
 ## 1.0.0
 
-* Add a automated publishing using GitHub actions. 
+* First stable release. The API is now considered stable. 
 
 
 ## 0.2.1
