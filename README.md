@@ -4,7 +4,7 @@ A Flutter grid whose tiles can have **different widths and heights** and can be
 **reordered by drag and drop**. Use it for dashboards, home screens and
 settings pages where some tiles span the whole row and others share it.
 
-![Dragging tiles of different sizes to reorder them](https://raw.githubusercontent.com/sipanpetrosyan/reorderable_flex_grid/main/doc/demo.gif)
+![Dragging tiles of different sizes to reorder them](https://raw.githubusercontent.com/sipanpetrosyan/reorderable_flex_grid/main/doc/demo.gif?v2)
 
 - Mix half-, third- and full-width tiles, or any fraction in between.
 - Each tile sets its height through an aspect ratio or a fixed height.
