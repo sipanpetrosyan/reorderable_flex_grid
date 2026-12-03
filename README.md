@@ -11,6 +11,8 @@ settings pages where some tiles span the whole row and others share it.
 - Other tiles animate out of the way while you drag, and the dropped tile
   settles into its slot.
 - The grid scrolls when you drag near its top or bottom edge.
+- Only the tiles near the viewport are built, and `ReorderableFlexGrid.builder`
+  handles grids with thousands of tiles.
 - It's sized by its own constraints, not the screen, so it works inside
   padding, split views and side panels.
 - No dependencies beyond Flutter.
@@ -19,7 +21,7 @@ settings pages where some tiles span the whole row and others share it.
 
 ```yaml
 dependencies:
-  reorderable_flex_grid: ^1.0.1
+  reorderable_flex_grid: ^1.1.0
 ```
 
 ## Usage
@@ -67,6 +69,31 @@ class _DashboardState extends State<Dashboard> {
 `newIndex` is the item's index in the reordered list, so
 `list.insert(newIndex, list.removeAt(oldIndex))` is all you need. You don't
 have to adjust the index as you do with `ReorderableListView`.
+
+### Large grids
+
+For long lists, use `ReorderableFlexGrid.builder`, which takes an item count
+and a builder instead of a list:
+
+```dart
+ReorderableFlexGrid.builder(
+  itemCount: photos.length,
+  itemBuilder: (context, index) => ReorderableGridItem(
+    key: ValueKey(photos[index].id),
+    widthFactor: 1 / 3,
+    child: PhotoTile(photos[index]),
+  ),
+  onReorder: (oldIndex, newIndex) {
+    setState(() => photos.insert(newIndex, photos.removeAt(oldIndex)));
+  },
+)
+```
+
+To pack the rows, the grid needs every item's key and size, so `itemBuilder`
+is called for each index whenever the grid is rebuilt. That only creates
+widgets, which is cheap. Only the tiles in or near the viewport are mounted,
+laid out and painted. Keep expensive work, such as decoding images, inside the
+tile widgets rather than in `itemBuilder` itself.
 
 ### Item sizing
 
@@ -117,8 +144,9 @@ in the example above, or with
 
 ## Notes
 
-- Every tile is built up front, so the grid suits a moderate number of tiles
-  (dozens), not thousands.
+- Tiles that scroll far out of view are disposed, as in a `ListView`. Keep
+  state that must survive scrolling outside the tiles, or use
+  `AutomaticKeepAliveClientMixin`.
 - The grid creates its own vertical scroll view. Give it bounded height, for
   example with `Expanded` or as a `Scaffold` body.
 
