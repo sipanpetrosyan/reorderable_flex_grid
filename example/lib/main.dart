@@ -11,7 +11,7 @@ class ExampleApp extends StatelessWidget {
     return MaterialApp(
       title: 'Reorderable Flex Grid',
       theme: ThemeData(colorSchemeSeed: Colors.indigo),
-      home: const DashboardPage(),
+      home: const ExampleHome(),
     );
   }
 }
@@ -27,16 +27,73 @@ class Tile {
   final double aspectRatio;
 }
 
-class DashboardPage extends StatefulWidget {
-  const DashboardPage({super.key});
+class ExampleHome extends StatefulWidget {
+  const ExampleHome({super.key});
 
   @override
-  State<DashboardPage> createState() => _DashboardPageState();
+  State<ExampleHome> createState() => _ExampleHomeState();
 }
 
-class _DashboardPageState extends State<DashboardPage> {
+class _ExampleHomeState extends State<ExampleHome> {
+  int _page = 0;
   bool _editing = true;
 
+  static const _titles = ['Dashboard', 'Large grid (builder)'];
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_titles[_page]),
+        actions: [
+          const Text('Edit'),
+          Switch(
+            value: _editing,
+            onChanged: (value) => setState(() => _editing = value),
+          ),
+        ],
+      ),
+      // IndexedStack keeps each grid's order and scroll position while the
+      // other one is shown.
+      body: IndexedStack(
+        index: _page,
+        children: [
+          DashboardGrid(editing: _editing),
+          LargeGrid(editing: _editing),
+        ],
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _page,
+        onDestinationSelected: (page) => setState(() => _page = page),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.dashboard_outlined),
+            selectedIcon: Icon(Icons.dashboard),
+            label: 'Children',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.grid_view_outlined),
+            selectedIcon: Icon(Icons.grid_view),
+            label: 'Builder',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A small dashboard built from an explicit list with the default
+/// [ReorderableFlexGrid] constructor.
+class DashboardGrid extends StatefulWidget {
+  const DashboardGrid({super.key, required this.editing});
+
+  final bool editing;
+
+  @override
+  State<DashboardGrid> createState() => _DashboardGridState();
+}
+
+class _DashboardGridState extends State<DashboardGrid> {
   final List<Tile> _tiles = [
     const Tile(1, 'Revenue', Colors.indigo, widthFactor: 1, aspectRatio: 2.5),
     const Tile(2, 'Orders', Colors.teal),
@@ -51,35 +108,73 @@ class _DashboardPageState extends State<DashboardPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Dashboard'),
-        actions: [
-          const Text('Edit'),
-          Switch(
-            value: _editing,
-            onChanged: (value) => setState(() => _editing = value),
+    return ReorderableFlexGrid(
+      enabled: widget.editing,
+      padding: const EdgeInsets.all(12),
+      spacing: 12,
+      runSpacing: 12,
+      onReorder: (oldIndex, newIndex) {
+        setState(() => _tiles.insert(newIndex, _tiles.removeAt(oldIndex)));
+      },
+      children: [
+        for (final tile in _tiles)
+          ReorderableGridItem(
+            key: ValueKey(tile.id),
+            widthFactor: tile.widthFactor,
+            aspectRatio: tile.aspectRatio,
+            child: _TileCard(tile: tile, editing: widget.editing),
           ),
-        ],
+      ],
+    );
+  }
+}
+
+/// A thousand tiles created on demand with [ReorderableFlexGrid.builder].
+/// Only the tiles near the viewport are mounted.
+class LargeGrid extends StatefulWidget {
+  const LargeGrid({super.key, required this.editing});
+
+  final bool editing;
+
+  @override
+  State<LargeGrid> createState() => _LargeGridState();
+}
+
+class _LargeGridState extends State<LargeGrid> {
+  // Repeats a row of thirds, a row of halves and a full-width tile.
+  static const _widths = [1 / 3, 1 / 3, 1 / 3, 0.5, 0.5, 1.0];
+
+  final List<Tile> _tiles = [
+    for (var i = 0; i < 1000; i++)
+      Tile(
+        i,
+        'Tile ${i + 1}',
+        Colors.primaries[i % Colors.primaries.length],
+        widthFactor: _widths[i % _widths.length],
+        aspectRatio: _widths[i % _widths.length] == 1 ? 3 : 1,
       ),
-      body: ReorderableFlexGrid(
-        enabled: _editing,
-        padding: const EdgeInsets.all(12),
-        spacing: 12,
-        runSpacing: 12,
-        onReorder: (oldIndex, newIndex) {
-          setState(() => _tiles.insert(newIndex, _tiles.removeAt(oldIndex)));
-        },
-        children: [
-          for (final tile in _tiles)
-            ReorderableGridItem(
-              key: ValueKey(tile.id),
-              widthFactor: tile.widthFactor,
-              aspectRatio: tile.aspectRatio,
-              child: _TileCard(tile: tile, editing: _editing),
-            ),
-        ],
-      ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return ReorderableFlexGrid.builder(
+      enabled: widget.editing,
+      padding: const EdgeInsets.all(12),
+      spacing: 12,
+      runSpacing: 12,
+      itemCount: _tiles.length,
+      itemBuilder: (context, index) {
+        final tile = _tiles[index];
+        return ReorderableGridItem(
+          key: ValueKey(tile.id),
+          widthFactor: tile.widthFactor,
+          aspectRatio: tile.aspectRatio,
+          child: _TileCard(tile: tile, editing: widget.editing),
+        );
+      },
+      onReorder: (oldIndex, newIndex) {
+        setState(() => _tiles.insert(newIndex, _tiles.removeAt(oldIndex)));
+      },
     );
   }
 }
