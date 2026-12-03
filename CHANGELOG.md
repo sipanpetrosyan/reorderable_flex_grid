@@ -6,6 +6,11 @@
   constructors. Tiles that scroll far out of view are disposed, as in a
   `ListView`. Use `AutomaticKeepAliveClientMixin` to keep a tile's state
   alive.
+* Add `longPressDelay` to set how long the pointer has to be held before a
+  drag starts.
+* A drag now starts after a 300 ms long press instead of the platform's
+  500 ms long-press timeout. Pass
+  `longPressDelay: kLongPressTimeout` to keep the old timing.
 * Finding the tile under the pointer during a drag no longer checks every
   tile, so dragging stays fast in large grids.
 
