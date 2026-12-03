@@ -234,7 +234,8 @@ class ReorderableFlexGrid extends StatefulWidget {
   State<ReorderableFlexGrid> createState() => _ReorderableFlexGridState();
 }
 
-class _ReorderableFlexGridState extends State<ReorderableFlexGrid> with SingleTickerProviderStateMixin {
+class _ReorderableFlexGridState extends State<ReorderableFlexGrid>
+    with SingleTickerProviderStateMixin {
   final GlobalKey _contentKey = GlobalKey();
 
   late final AnimationController _proxyController;
@@ -407,7 +408,9 @@ class _ReorderableFlexGridState extends State<ReorderableFlexGrid> with SingleTi
 
   Offset? _globalToContent(Offset point) {
     final frame = _contentFrame;
-    return frame == null ? null : frame.viewport.globalToLocal(point) - frame.origin;
+    return frame == null
+        ? null
+        : frame.viewport.globalToLocal(point) - frame.origin;
   }
 
   // Build -------------------------------------------------------------------
@@ -415,13 +418,17 @@ class _ReorderableFlexGridState extends State<ReorderableFlexGrid> with SingleTi
   @override
   Widget build(BuildContext context) {
     assert(_debugCheckKeys());
-    _padding = widget.padding?.resolve(Directionality.maybeOf(context)) ?? EdgeInsets.zero;
+    _padding = widget.padding?.resolve(Directionality.maybeOf(context)) ??
+        EdgeInsets.zero;
     return LayoutBuilder(
       builder: (context, constraints) {
-        _contentWidth = math.max(0.0, constraints.maxWidth - _padding.horizontal);
+        _contentWidth =
+            math.max(0.0, constraints.maxWidth - _padding.horizontal);
         final items = _orderedItems;
         final layout = _computeLayout(items);
-        final indexOfKey = _order == null ? _childIndex : {for (final (index, item) in items.indexed) item.key!: index};
+        final indexOfKey = _order == null
+            ? _childIndex
+            : {for (final (index, item) in items.indexed) item.key!: index};
         return CustomScrollView(
           controller: widget.controller,
           physics: widget.physics,
@@ -444,7 +451,8 @@ class _ReorderableFlexGridState extends State<ReorderableFlexGrid> with SingleTi
                   },
                   childCount: items.length,
                   // Lets tiles keep their state when the order changes.
-                  findChildIndexCallback: (key) => key is ValueKey<Key> ? indexOfKey[key.value] : null,
+                  findChildIndexCallback: (key) =>
+                      key is ValueKey<Key> ? indexOfKey[key.value] : null,
                 ),
               ),
             ),
@@ -525,7 +533,8 @@ class _ReorderableFlexGridState extends State<ReorderableFlexGrid> with SingleTi
       velocityScalar: widget.autoScrollVelocityScalar,
     );
     final overlay = Overlay.of(context, debugRequiredFor: widget);
-    _capturedThemes = InheritedTheme.capture(from: context, to: overlay.context);
+    _capturedThemes =
+        InheritedTheme.capture(from: context, to: overlay.context);
     _proxyEntry = OverlayEntry(builder: _buildProxy);
     overlay.insert(_proxyEntry!);
     _proxyController.forward(from: 0);
@@ -566,7 +575,9 @@ class _ReorderableFlexGridState extends State<ReorderableFlexGrid> with SingleTi
     }
     final targetKey = target == null ? null : order[target];
     if (targetKey != _lastDisplacedKey) _lastDisplacedKey = null;
-    if (target == null || targetKey == _dragKey || targetKey == _lastDisplacedKey) {
+    if (target == null ||
+        targetKey == _dragKey ||
+        targetKey == _lastDisplacedKey) {
       return;
     }
 
@@ -605,7 +616,9 @@ class _ReorderableFlexGridState extends State<ReorderableFlexGrid> with SingleTi
     if (_proxyController.value == 0) {
       _completeDrop(commit: commit);
     } else {
-      _proxyController.reverse().whenCompleteOrCancel(() => _completeDrop(commit: commit));
+      _proxyController
+          .reverse()
+          .whenCompleteOrCancel(() => _completeDrop(commit: commit));
     }
   }
 
@@ -656,7 +669,8 @@ class _ReorderableFlexGridState extends State<ReorderableFlexGrid> with SingleTi
     // the first render object below the entry, which is the proxy itself, so
     // positions would be taken relative to where the proxy was last frame and
     // the proxy would jump between the pointer and the top-left corner.
-    final overlayBox = Overlay.of(overlayContext).context.findRenderObject() as RenderBox?;
+    final overlayBox =
+        Overlay.of(overlayContext).context.findRenderObject() as RenderBox?;
     final index = _order?.indexOf(key!) ?? 0;
     final decorator = widget.proxyDecorator ?? _defaultProxyDecorator;
 
@@ -669,7 +683,9 @@ class _ReorderableFlexGridState extends State<ReorderableFlexGrid> with SingleTi
       builder: (context, child) {
         Offset global;
         if (_dropping) {
-          final t = _dropStartValue == 0 ? 0.0 : _proxyController.value / _dropStartValue;
+          final t = _dropStartValue == 0
+              ? 0.0
+              : _proxyController.value / _dropStartValue;
           global = Offset.lerp(_dropTo, _dropFrom, t)!;
         } else {
           global = _pointer - _pointerInItem;
@@ -732,10 +748,12 @@ class _FlexGridDelegate extends SliverGridDelegate {
   final FlexGridLayout layout;
 
   @override
-  SliverGridLayout getLayout(SliverConstraints constraints) => _FlexSliverGridLayout(layout);
+  SliverGridLayout getLayout(SliverConstraints constraints) =>
+      _FlexSliverGridLayout(layout);
 
   @override
-  bool shouldRelayout(_FlexGridDelegate oldDelegate) => !identical(layout, oldDelegate.layout);
+  bool shouldRelayout(_FlexGridDelegate oldDelegate) =>
+      !identical(layout, oldDelegate.layout);
 }
 
 class _FlexSliverGridLayout extends SliverGridLayout {
@@ -744,10 +762,12 @@ class _FlexSliverGridLayout extends SliverGridLayout {
   final FlexGridLayout layout;
 
   @override
-  int getMinChildIndexForScrollOffset(double scrollOffset) => layout.firstIndexAt(scrollOffset);
+  int getMinChildIndexForScrollOffset(double scrollOffset) =>
+      layout.firstIndexAt(scrollOffset);
 
   @override
-  int getMaxChildIndexForScrollOffset(double scrollOffset) => layout.lastIndexBefore(scrollOffset);
+  int getMaxChildIndexForScrollOffset(double scrollOffset) =>
+      layout.lastIndexBefore(scrollOffset);
 
   @override
   SliverGridGeometry getGeometryForChildIndex(int index) {
@@ -797,7 +817,8 @@ class _AnimatedTile extends StatefulWidget {
   State<_AnimatedTile> createState() => _AnimatedTileState();
 }
 
-class _AnimatedTileState extends State<_AnimatedTile> with SingleTickerProviderStateMixin {
+class _AnimatedTileState extends State<_AnimatedTile>
+    with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
     duration: widget.duration,
@@ -807,14 +828,16 @@ class _AnimatedTileState extends State<_AnimatedTile> with SingleTickerProviderS
   /// The offset the child was painted at when the current animation started.
   Offset _startOffset = Offset.zero;
 
-  Offset _offsetWith(Curve curve) => _startOffset * (1 - curve.transform(_controller.value));
+  Offset _offsetWith(Curve curve) =>
+      _startOffset * (1 - curve.transform(_controller.value));
 
   @override
   void didUpdateWidget(covariant _AnimatedTile oldWidget) {
     super.didUpdateWidget(oldWidget);
     _controller.duration = widget.duration;
     if (widget.position != oldWidget.position) {
-      _startOffset = _offsetWith(oldWidget.curve) + oldWidget.position - widget.position;
+      _startOffset =
+          _offsetWith(oldWidget.curve) + oldWidget.position - widget.position;
       _controller.forward(from: 0);
     }
   }
