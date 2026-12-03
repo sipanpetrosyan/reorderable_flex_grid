@@ -70,6 +70,7 @@ class ReorderableFlexGrid extends StatefulWidget {
     this.physics,
     this.enabled = true,
     this.longPressToDrag = true,
+    this.longPressDelay = const Duration(milliseconds: 300),
     this.animationDuration = const Duration(milliseconds: 250),
     this.animationCurve = Curves.easeInOut,
     this.proxyDecorator,
@@ -116,6 +117,15 @@ class ReorderableFlexGrid extends StatefulWidget {
   /// Keep this true on touch devices, where an immediate drag would compete
   /// with scrolling.
   final bool longPressToDrag;
+
+  /// How long the pointer has to stay down before a drag starts, when
+  /// [longPressToDrag] is true.
+  ///
+  /// Defaults to 300 milliseconds, a little quicker than the platform's
+  /// long-press timeout ([kLongPressTimeout], 500 milliseconds). If the
+  /// pointer moves before the delay is up, the gesture becomes a scroll
+  /// instead.
+  final Duration longPressDelay;
 
   /// Duration of the animations that move items aside and settle the dropped
   /// item.
@@ -333,7 +343,10 @@ class _ReorderableFlexGridState extends State<ReorderableFlexGrid>
 
     _recognizer?.dispose();
     _recognizer = (widget.longPressToDrag
-        ? DelayedMultiDragGestureRecognizer(debugOwner: this)
+        ? DelayedMultiDragGestureRecognizer(
+            delay: widget.longPressDelay,
+            debugOwner: this,
+          )
         : ImmediateMultiDragGestureRecognizer(debugOwner: this))
       ..gestureSettings = MediaQuery.maybeGestureSettingsOf(context)
       ..onStart = (position) => _startDrag(key, position);

@@ -1,3 +1,11 @@
+## Unreleased
+
+* Add `longPressDelay` to set how long the pointer has to be held before a
+  drag starts.
+* A drag now starts after a 300 ms long press instead of the platform's
+  500 ms long-press timeout. Pass
+  `longPressDelay: kLongPressTimeout` to keep the old timing.
+
 ## 1.0.1
 
 * Fix the version number in the README's installation snippet.

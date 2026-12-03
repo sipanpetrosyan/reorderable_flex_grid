@@ -88,6 +88,7 @@ A row is as tall as its tallest tile.
 | `padding`, `controller`, `physics` | Passed to the underlying scroll view. |
 | `enabled` | Turn dragging off, for example outside an "edit" mode. |
 | `longPressToDrag` | `true` (default) needs a long press; `false` starts dragging immediately, which suits mouse input. |
+| `longPressDelay` | How long to hold before a drag starts. Defaults to 300 ms. |
 | `onReorderStart` / `onReorderEnd` | Hooks for haptics or UI changes. |
 | `proxyDecorator` | Customize how the lifted tile looks. |
 | `animationDuration` / `animationCurve` | Reflow and drop animation. |

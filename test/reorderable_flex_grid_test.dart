@@ -225,6 +225,44 @@ void main() {
     expect(starts, isEmpty);
   });
 
+  testWidgets('a drag starts after longPressDelay, not before', (
+    tester,
+  ) async {
+    Future<List<int>> holdFor(Duration hold, {Duration? delay}) async {
+      final starts = <int>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ReorderableFlexGrid(
+            longPressDelay: delay ?? const Duration(milliseconds: 300),
+            onReorderStart: starts.add,
+            onReorder: (_, __) {},
+            children: [
+              ReorderableGridItem(
+                  key: const ValueKey('A'), child: const Text('A')),
+            ],
+          ),
+        ),
+      );
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('A')),
+      );
+      await tester.pump(hold);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      return starts;
+    }
+
+    expect(await holdFor(const Duration(milliseconds: 250)), isEmpty);
+    expect(await holdFor(const Duration(milliseconds: 350)), [0]);
+    expect(
+      await holdFor(
+        const Duration(milliseconds: 350),
+        delay: const Duration(milliseconds: 600),
+      ),
+      isEmpty,
+    );
+  });
+
   testWidgets('a quick tap does not start a drag', (tester) async {
     final starts = <int>[];
     await tester.pumpWidget(_Harness(onReorderStart: starts.add));
