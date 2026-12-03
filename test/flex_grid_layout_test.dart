@@ -80,5 +80,53 @@ void main() {
     final layout = FlexGridLayout.compute(items: const [], width: 400);
     expect(layout.height, 0);
     expect(layout.indexAt(Offset.zero), isNull);
+    expect(layout.firstIndexAt(0), 0);
+    expect(layout.lastIndexBefore(100), 0);
+  });
+
+  group('row queries', _rowQueries);
+}
+
+void _rowQueries() {
+  // Rows: [0, 1] at y 0–200, [2] at y 220–320, [3, 4] at y 340–540.
+  final layout = FlexGridLayout.compute(
+    items: [
+      _item(0.5),
+      _item(0.5),
+      _item(1, height: 100),
+      _item(0.5, height: 50),
+      _item(0.5),
+    ],
+    width: 400,
+    runSpacing: 20,
+  );
+
+  test('indexAt finds items by row', () {
+    expect(layout.indexAt(const Offset(300, 100)), 1);
+    expect(layout.indexAt(const Offset(10, 250)), 2);
+    expect(layout.indexAt(const Offset(300, 500)), 4);
+    // In the run spacing, and below the shorter item of the last row.
+    expect(layout.indexAt(const Offset(10, 210)), isNull);
+    expect(layout.indexAt(const Offset(10, 500)), isNull);
+    expect(layout.indexAt(const Offset(10, -1)), isNull);
+  });
+
+  test('firstIndexAt and lastIndexBefore cover whole rows', () {
+    expect(layout.firstIndexAt(-50), 0);
+    expect(layout.firstIndexAt(150), 0);
+    // The gap below a row counts as part of it.
+    expect(layout.firstIndexAt(210), 0);
+    expect(layout.firstIndexAt(220), 2);
+    expect(layout.firstIndexAt(10000), 3);
+
+    expect(layout.lastIndexBefore(0), 1);
+    expect(layout.lastIndexBefore(220), 1);
+    expect(layout.lastIndexBefore(221), 2);
+    expect(layout.lastIndexBefore(10000), 4);
+  });
+
+  test('a range inside a gap still yields a valid index range', () {
+    expect(layout.firstIndexAt(205),
+        lessThanOrEqualTo(layout.lastIndexBefore(215)));
   });
 }

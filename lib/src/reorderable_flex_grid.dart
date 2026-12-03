@@ -1,6 +1,8 @@
+import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
 import 'flex_grid_layout.dart';
@@ -24,6 +26,12 @@ typedef ReorderableFlexGridProxyDecorator = Widget Function(
   Widget child,
   int index,
   Animation<double> animation,
+);
+
+/// Creates the item at [index] for [ReorderableFlexGrid.builder].
+typedef ReorderableGridItemBuilder = ReorderableGridItem Function(
+  BuildContext context,
+  int index,
 );
 
 /// A vertically scrolling grid of [ReorderableGridItem]s that the user can
@@ -53,10 +61,15 @@ typedef ReorderableFlexGridProxyDecorator = Widget Function(
 /// )
 /// ```
 ///
-/// All items are built at once, so the grid suits dashboards and settings
-/// screens with a moderate number of tiles rather than very long lists.
+/// For long lists, use [ReorderableFlexGrid.builder], which takes an item
+/// count and a builder instead of a list.
+///
+/// Either way, only the items in or near the viewport are mounted, laid out
+/// and painted. Items that scroll far out of view are disposed, as in a
+/// [ListView], so state that must survive scrolling belongs outside the items
+/// or in an [AutomaticKeepAliveClientMixin].
 class ReorderableFlexGrid extends StatefulWidget {
-  /// Creates a reorderable grid.
+  /// Creates a reorderable grid from an explicit list of [children].
   const ReorderableFlexGrid({
     super.key,
     required this.children,
@@ -76,12 +89,72 @@ class ReorderableFlexGrid extends StatefulWidget {
     this.proxyDecorator,
     this.autoScrollEdgeExtent = 48,
     this.autoScrollVelocityScalar = 50,
-  })  : assert(spacing >= 0),
+  })  : itemCount = null,
+        itemBuilder = null,
+        assert(spacing >= 0),
+        assert(runSpacing >= 0),
+        assert(autoScrollEdgeExtent >= 0);
+
+  /// Creates a reorderable grid whose items are created on demand by
+  /// [itemBuilder], for grids with many items.
+  ///
+  /// [itemBuilder] is called for every index from 0 to [itemCount] - 1,
+  /// because the grid needs each item's key and size to pack the rows. Only
+  /// the items in or near the viewport are mounted, so this costs little as
+  /// long as [itemBuilder] just creates widgets and does no heavy work itself.
+  /// The results are reused until the grid is rebuilt or its dependencies
+  /// change.
+  ///
+  /// ```dart
+  /// ReorderableFlexGrid.builder(
+  ///   itemCount: photos.length,
+  ///   itemBuilder: (context, index) => ReorderableGridItem(
+  ///     key: ValueKey(photos[index].id),
+  ///     widthFactor: 1 / 3,
+  ///     child: PhotoTile(photos[index]),
+  ///   ),
+  ///   onReorder: (oldIndex, newIndex) {
+  ///     setState(() => photos.insert(newIndex, photos.removeAt(oldIndex)));
+  ///   },
+  /// )
+  /// ```
+  const ReorderableFlexGrid.builder({
+    super.key,
+    required int this.itemCount,
+    required ReorderableGridItemBuilder this.itemBuilder,
+    required this.onReorder,
+    this.onReorderStart,
+    this.onReorderEnd,
+    this.spacing = 0,
+    this.runSpacing = 0,
+    this.padding,
+    this.controller,
+    this.physics,
+    this.enabled = true,
+    this.longPressToDrag = true,
+    this.animationDuration = const Duration(milliseconds: 250),
+    this.animationCurve = Curves.easeInOut,
+    this.proxyDecorator,
+    this.autoScrollEdgeExtent = 48,
+    this.autoScrollVelocityScalar = 50,
+  })  : children = const [],
+        assert(itemCount >= 0),
+        assert(spacing >= 0),
         assert(runSpacing >= 0),
         assert(autoScrollEdgeExtent >= 0);
 
   /// The items of the grid, in display order. Each needs a unique key.
+  ///
+  /// Empty when the grid is created with [ReorderableFlexGrid.builder].
   final List<ReorderableGridItem> children;
+
+  /// The number of items [itemBuilder] creates, or null when the grid is
+  /// created from [children].
+  final int? itemCount;
+
+  /// Creates the item at a given index, or null when the grid is created from
+  /// [children]. Each item needs a key that is unique among the items.
+  final ReorderableGridItemBuilder? itemBuilder;
 
   /// Called when an item is dropped at a different index.
   final ReorderableFlexGridCallback onReorder;
@@ -177,6 +250,17 @@ class _ReorderableFlexGridState extends State<ReorderableFlexGrid>
   /// Width of the content area, recorded during the last layout.
   double _contentWidth = 0;
 
+  /// The resolved [ReorderableFlexGrid.padding], recorded during the last
+  /// build.
+  EdgeInsets _padding = EdgeInsets.zero;
+
+  // The grid's items in the parent's order, and the index of each item's key.
+  // Both are computed on first use and cleared whenever the widget or its
+  // dependencies change, so [ReorderableFlexGrid.itemBuilder] runs at most
+  // once per item per change.
+  List<ReorderableGridItem>? _items;
+  Map<Key, int>? _indexOfKey;
+
   // State of the current drag. [_order] is non-null from the moment an item is
   // lifted until it has settled after being dropped.
   List<Key>? _order;
@@ -205,13 +289,21 @@ class _ReorderableFlexGridState extends State<ReorderableFlexGrid>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The item builder may depend on inherited widgets through the context.
+    _clearItems();
+  }
+
+  @override
   void didUpdateWidget(covariant ReorderableFlexGrid oldWidget) {
     super.didUpdateWidget(oldWidget);
     _proxyController.duration = widget.animationDuration;
+    _clearItems();
 
     final order = _order;
     if (order == null) return;
-    final keys = [for (final item in widget.children) item.key!];
+    final keys = [for (final item in _children) item.key!];
     if (!keys.contains(_dragKey)) {
       // The dragged item was removed by the parent.
       _resetDrag();
@@ -241,18 +333,42 @@ class _ReorderableFlexGridState extends State<ReorderableFlexGrid>
 
   // Item lookup -------------------------------------------------------------
 
+  /// The items in the order given by the parent.
+  List<ReorderableGridItem> get _children {
+    final builder = widget.itemBuilder;
+    if (builder == null) return widget.children;
+    return _items ??= List.generate(
+      widget.itemCount!,
+      (index) => builder(context, index),
+      growable: false,
+    );
+  }
+
+  /// The index of each item's key in [_children].
+  Map<Key, int> get _childIndex {
+    return _indexOfKey ??= {
+      for (final (index, item) in _children.indexed) item.key!: index,
+    };
+  }
+
+  void _clearItems() {
+    _items = null;
+    _indexOfKey = null;
+  }
+
+  /// The items in display order, which differs from [_children] during a
+  /// drag.
   List<ReorderableGridItem> get _orderedItems {
     final order = _order;
-    if (order == null) return widget.children;
-    final byKey = {for (final item in widget.children) item.key!: item};
-    return [for (final key in order) byKey[key]!];
+    if (order == null) return _children;
+    final children = _children;
+    final indexOfKey = _childIndex;
+    return [for (final key in order) children[indexOfKey[key]!]];
   }
 
   ReorderableGridItem? _itemForKey(Key key) {
-    for (final item in widget.children) {
-      if (item.key == key) return item;
-    }
-    return null;
+    final index = _childIndex[key];
+    return index == null ? null : _children[index];
   }
 
   FlexGridLayout _computeLayout(List<ReorderableGridItem> items) {
@@ -264,9 +380,36 @@ class _ReorderableFlexGridState extends State<ReorderableFlexGrid>
     );
   }
 
-  RenderBox? get _contentBox {
-    final box = _contentKey.currentContext?.findRenderObject();
-    return box is RenderBox && box.hasSize ? box : null;
+  // Content coordinates have their origin at the top-left corner of the first
+  // row, as in [FlexGridLayout]. The content is the only sliver in the scroll
+  // view, so it starts [_padding] away from the top of the scrollable area.
+
+  /// The viewport and the position of the content's origin in it, or null if
+  /// the grid has not been laid out.
+  ({RenderBox viewport, Offset origin})? get _contentFrame {
+    final context = _contentKey.currentContext;
+    final sliver = context?.findRenderObject();
+    if (context == null || sliver == null || !sliver.attached) return null;
+    final Object? viewport = RenderAbstractViewport.maybeOf(sliver);
+    if (viewport is! RenderBox || !viewport.hasSize) return null;
+    final position = Scrollable.of(context).position;
+    final pixels = position.hasPixels ? position.pixels : 0.0;
+    return (
+      viewport: viewport,
+      origin: Offset(_padding.left, _padding.top - pixels),
+    );
+  }
+
+  Offset? _contentToGlobal(Offset point) {
+    final frame = _contentFrame;
+    return frame?.viewport.localToGlobal(frame.origin + point);
+  }
+
+  Offset? _globalToContent(Offset point) {
+    final frame = _contentFrame;
+    return frame == null
+        ? null
+        : frame.viewport.globalToLocal(point) - frame.origin;
   }
 
   // Build -------------------------------------------------------------------
@@ -274,35 +417,47 @@ class _ReorderableFlexGridState extends State<ReorderableFlexGrid>
   @override
   Widget build(BuildContext context) {
     assert(_debugCheckKeys());
-    return SingleChildScrollView(
-      controller: widget.controller,
-      physics: widget.physics,
-      padding: widget.padding,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          _contentWidth = constraints.maxWidth;
-          final items = _orderedItems;
-          final layout = _computeLayout(items);
-          return SizedBox(
-            key: _contentKey,
-            width: _contentWidth,
-            height: layout.height,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                for (var i = 0; i < items.length; i++)
-                  AnimatedPositioned.fromRect(
-                    key: ValueKey<Key>(items[i].key!),
-                    rect: layout.rects[i],
-                    duration: widget.animationDuration,
-                    curve: widget.animationCurve,
-                    child: _buildItem(items[i]),
-                  ),
-              ],
+    _padding = widget.padding?.resolve(Directionality.maybeOf(context)) ??
+        EdgeInsets.zero;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        _contentWidth =
+            math.max(0.0, constraints.maxWidth - _padding.horizontal);
+        final items = _orderedItems;
+        final layout = _computeLayout(items);
+        final indexOfKey = _order == null
+            ? _childIndex
+            : {for (final (index, item) in items.indexed) item.key!: index};
+        return CustomScrollView(
+          controller: widget.controller,
+          physics: widget.physics,
+          slivers: [
+            SliverPadding(
+              padding: _padding,
+              sliver: SliverGrid(
+                key: _contentKey,
+                gridDelegate: _FlexGridDelegate(layout),
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) {
+                    final item = items[index];
+                    return _AnimatedTile(
+                      key: ValueKey<Key>(item.key!),
+                      position: layout.rects[index].topLeft,
+                      duration: widget.animationDuration,
+                      curve: widget.animationCurve,
+                      child: _buildItem(item),
+                    );
+                  },
+                  childCount: items.length,
+                  // Lets tiles keep their state when the order changes.
+                  findChildIndexCallback: (key) =>
+                      key is ValueKey<Key> ? indexOfKey[key.value] : null,
+                ),
+              ),
             ),
-          );
-        },
-      ),
+          ],
+        );
+      },
     );
   }
 
@@ -321,7 +476,7 @@ class _ReorderableFlexGridState extends State<ReorderableFlexGrid>
 
   bool _debugCheckKeys() {
     final seen = <Key>{};
-    for (final item in widget.children) {
+    for (final item in _children) {
       if (!seen.add(item.key!)) {
         throw FlutterError.fromParts([
           ErrorSummary('Duplicate keys in ReorderableFlexGrid children.'),
@@ -355,17 +510,18 @@ class _ReorderableFlexGridState extends State<ReorderableFlexGrid>
 
   Drag? _startDrag(Key key, Offset position) {
     if (!mounted || !widget.enabled || _order != null) return null;
-    final index = widget.children.indexWhere((item) => item.key == key);
-    final content = _contentBox;
-    if (index < 0 || content == null) return null;
+    final index = _childIndex[key];
+    if (index == null) return null;
+    final rect = _computeLayout(_children).rects[index];
+    final topLeft = _contentToGlobal(rect.topLeft);
+    if (topLeft == null) return null;
 
-    final rect = _computeLayout(widget.children).rects[index];
     setState(() {
-      _order = [for (final item in widget.children) item.key!];
+      _order = [for (final item in _children) item.key!];
       _dragKey = key;
       _dragSize = rect.size;
       _pointer = position;
-      _pointerInItem = position - content.localToGlobal(rect.topLeft);
+      _pointerInItem = position - topLeft;
       _lastDisplacedKey = null;
       _dropping = false;
     });
@@ -407,11 +563,11 @@ class _ReorderableFlexGridState extends State<ReorderableFlexGrid>
   /// Moves the dragged item to the slot under the pointer, if any.
   void _updateTarget() {
     final order = _order;
-    final content = _contentBox;
-    if (order == null || _dropping || content == null) return;
+    if (order == null || _dropping) return;
+    final local = _globalToContent(_pointer);
+    if (local == null) return;
 
     final layout = _computeLayout(_orderedItems);
-    final local = content.globalToLocal(_pointer);
     var target = layout.indexAt(local);
     if (target == null && local.dy >= layout.height && order.isNotEmpty) {
       target = order.length - 1;
@@ -433,26 +589,26 @@ class _ReorderableFlexGridState extends State<ReorderableFlexGrid>
   }
 
   void _onDragEnd({required bool commit}) {
-    final content = _contentBox;
     if (_order == null || _dropping) return;
     _autoScroller?.stopAutoScroll();
     _autoScroller = null;
 
     if (!commit) {
-      _order = [for (final item in widget.children) item.key!];
+      _order = [for (final item in _children) item.key!];
     }
     final finalIndex = _order!.indexOf(_dragKey!);
 
-    if (content == null) {
+    final slot = _computeLayout(_orderedItems).rects[finalIndex];
+    final dropTo = _contentToGlobal(slot.topLeft);
+    if (dropTo == null) {
       _completeDrop(commit: commit);
       return;
     }
-    final slot = _computeLayout(_orderedItems).rects[finalIndex];
     setState(() {
       _dropping = true;
       _dropStartValue = _proxyController.value;
       _dropFrom = _pointer - _pointerInItem;
-      _dropTo = content.localToGlobal(slot.topLeft);
+      _dropTo = dropTo;
     });
     widget.onReorderEnd?.call(finalIndex);
 
@@ -468,16 +624,16 @@ class _ReorderableFlexGridState extends State<ReorderableFlexGrid>
   void _completeDrop({required bool commit}) {
     if (!mounted || _order == null) return;
     final key = _dragKey!;
-    final oldIndex = widget.children.indexWhere((item) => item.key == key);
+    final oldIndex = _childIndex[key];
     final newIndex = _order!.indexOf(key);
     _resetDrag();
-    if (commit && oldIndex != newIndex && oldIndex >= 0) {
+    if (commit && oldIndex != null && oldIndex != newIndex) {
       widget.onReorder(oldIndex, newIndex);
     }
   }
 
   /// Clears the drag state. Until the parent rebuilds with a new order, the
-  /// grid shows [ReorderableFlexGrid.children] as given.
+  /// grid shows the items in the order the parent gave them.
   void _resetDrag() {
     _autoScroller?.stopAutoScroll();
     _autoScroller = null;
@@ -581,4 +737,125 @@ class _GridDrag implements Drag {
 
   @override
   void cancel() => onCancel();
+}
+
+/// Places items at the rectangles of a [FlexGridLayout], so that [SliverGrid]
+/// builds only the items in or near the viewport.
+class _FlexGridDelegate extends SliverGridDelegate {
+  const _FlexGridDelegate(this.layout);
+
+  final FlexGridLayout layout;
+
+  @override
+  SliverGridLayout getLayout(SliverConstraints constraints) =>
+      _FlexSliverGridLayout(layout);
+
+  @override
+  bool shouldRelayout(_FlexGridDelegate oldDelegate) =>
+      !identical(layout, oldDelegate.layout);
+}
+
+class _FlexSliverGridLayout extends SliverGridLayout {
+  const _FlexSliverGridLayout(this.layout);
+
+  final FlexGridLayout layout;
+
+  @override
+  int getMinChildIndexForScrollOffset(double scrollOffset) =>
+      layout.firstIndexAt(scrollOffset);
+
+  @override
+  int getMaxChildIndexForScrollOffset(double scrollOffset) =>
+      layout.lastIndexBefore(scrollOffset);
+
+  @override
+  SliverGridGeometry getGeometryForChildIndex(int index) {
+    // SliverGrid asks for index 0 even when there are no items.
+    if (index >= layout.rects.length) {
+      return SliverGridGeometry(
+        scrollOffset: layout.height,
+        crossAxisOffset: 0,
+        mainAxisExtent: 0,
+        crossAxisExtent: 0,
+      );
+    }
+    final rect = layout.rects[index];
+    return SliverGridGeometry(
+      scrollOffset: rect.top,
+      crossAxisOffset: rect.left,
+      mainAxisExtent: rect.height,
+      crossAxisExtent: rect.width,
+    );
+  }
+
+  @override
+  double computeMaxScrollOffset(int childCount) => layout.height;
+}
+
+/// Slides its child from where it was painted to its new [position] whenever
+/// [position] changes.
+///
+/// The grid places each item at its final position immediately, so this
+/// paints the item offset towards where it was and animates that offset to
+/// zero. An animation that is interrupted continues from where the item is.
+class _AnimatedTile extends StatefulWidget {
+  const _AnimatedTile({
+    super.key,
+    required this.position,
+    required this.duration,
+    required this.curve,
+    required this.child,
+  });
+
+  final Offset position;
+  final Duration duration;
+  final Curve curve;
+  final Widget child;
+
+  @override
+  State<_AnimatedTile> createState() => _AnimatedTileState();
+}
+
+class _AnimatedTileState extends State<_AnimatedTile>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: widget.duration,
+    value: 1,
+  );
+
+  /// The offset the child was painted at when the current animation started.
+  Offset _startOffset = Offset.zero;
+
+  Offset _offsetWith(Curve curve) =>
+      _startOffset * (1 - curve.transform(_controller.value));
+
+  @override
+  void didUpdateWidget(covariant _AnimatedTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _controller.duration = widget.duration;
+    if (widget.position != oldWidget.position) {
+      _startOffset =
+          _offsetWith(oldWidget.curve) + oldWidget.position - widget.position;
+      _controller.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      child: widget.child,
+      builder: (context, child) => Transform.translate(
+        offset: _offsetWith(widget.curve),
+        child: child,
+      ),
+    );
+  }
 }
