@@ -6,5 +6,6 @@ export 'src/reorderable_flex_grid.dart'
     show
         ReorderableFlexGrid,
         ReorderableFlexGridCallback,
-        ReorderableFlexGridProxyDecorator;
+        ReorderableFlexGridProxyDecorator,
+        ReorderableGridItemBuilder;
 export 'src/reorderable_grid_item.dart' show ReorderableGridItem;

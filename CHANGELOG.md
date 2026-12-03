@@ -1,3 +1,14 @@
+## 1.1.0
+
+* Add `ReorderableFlexGrid.builder`, which creates items from an item count and
+  a builder, for grids with many items.
+* The grid now builds only the tiles in or near the viewport, for both
+  constructors. Tiles that scroll far out of view are disposed, as in a
+  `ListView`. Use `AutomaticKeepAliveClientMixin` to keep a tile's state
+  alive.
+* Finding the tile under the pointer during a drag no longer checks every
+  tile, so dragging stays fast in large grids.
+
 ## 1.0.1
 
 * Fix the version number in the README's installation snippet.
